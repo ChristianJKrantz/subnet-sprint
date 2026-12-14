@@ -831,7 +831,7 @@ function flowSheetV(q,F,cur){
   const cell=j=>j<end?`<span class="fs-cv${cls(j)}">${ipCell(q.fields[j].answer)}</span>`:j===cur?'<span class="fs-cur">?</span>':'';
   const gRows=q.S.map((s,v)=>{const j=I.grid[v];if(j>reach)return '';
     if(j<end)return `<tr class="${cls(j).trim()}"><td class="fs-rl">${s.L}</td>${[...q.fields[j].answer].map(b=>`<td class="b${b}">${b}</td>`).join('')}</tr>`;
-    return `<tr><td class="fs-rl">${s.L}</td><td colspan="8"><span class="fs-cur">? ? ? ? ? ? ? ?</span></td></tr>`;}).join('');
+    return `<tr class="fs-qrow"><td class="fs-rl">${s.L}</td>${PV.map(()=>'<td class="bq">?</td>').join('')}</tr>`;}).join('');
   const aRows=q.S.map((s,v)=>{if(I.vmask[v]>reach)return '';
     return `<tr><td class="fs-rl">${s.L}</td><td>${cell(I.vnet[v])}</td><td>${cell(I.vfirst[v])}<span class="dim"> – </span>${cell(I.vlast[v])}</td><td>${cell(I.vbc[v])}</td><td>${cell(I.vmask[v])}</td></tr>`;}).join('');
   const nx=I.vnet[q.S.length],nRow=nx<=reach?`<tr><td class="fs-rl">Next</td><td>${cell(nx)}</td><td></td><td></td><td></td></tr>`:'';
@@ -1614,31 +1614,42 @@ $$('.ttab').forEach(b=>b.onclick=()=>openTool(b.dataset.t));
 
 /* Phone/tablet: the panel scrolls its own content by finger. iPhone Safari often hands swipes on a sliding
    fixed panel to the page behind it, so the panel handles vertical swipes itself (with momentum) and never
-   lets them scroll the page. Horizontal swipes (wide tables) and drawing on the scratchpad are left alone. */
+   lets them scroll the page. Horizontal swipes (wide tables) and drawing on the scratchpad are left alone.
+   Dragging the panel's top bar up or down resizes it: let go and it settles at the small or big size, or
+   closes if pulled most of the way down. */
 (function(){
-  let pane=null,lastY=0,lastX=0,startX=0,startY=0,mode=null,vel=0,lastT=0,raf=0;
+  let pane=null,lastY=0,lastX=0,startX=0,startY=0,mode=null,vel=0,lastT=0,raf=0,head=false,h0=0;
   const stop=()=>{cancelAnimationFrame(raf);raf=0;};
+  const sizes=()=>[window.innerHeight*0.46,window.innerHeight-140];  // .tools and .tools.big heights in the CSS
   tools.addEventListener('touchstart',e=>{
     if(isDesktop()||e.touches.length!==1||e.target.closest('#padwrap'))return(mode='skip');
     stop();const t=e.touches[0];startX=lastX=t.clientX;startY=lastY=t.clientY;lastT=performance.now();vel=0;mode=null;
-    pane=e.target.closest('.tpane');
+    pane=e.target.closest('.tpane');head=!!e.target.closest('.tools-head');
   },{passive:true});
   tools.addEventListener('touchmove',e=>{
     if(mode==='skip'||isDesktop())return;
     const t=e.touches[0];
-    if(mode===null){const dx=Math.abs(t.clientX-startX),dy=Math.abs(t.clientY-startY);if(dx<6&&dy<6)return;mode=dx>dy?'x':'y';}
+    if(mode===null){const dx=Math.abs(t.clientX-startX),dy=Math.abs(t.clientY-startY);if(dx<6&&dy<6)return;mode=dx>dy?'x':head?'drag':'y';
+      if(mode==='drag'){h0=tools.offsetHeight;tools.classList.add('dragging');}}
     if(mode==='x')return;
     e.preventDefault();
+    if(mode==='drag'){const now=performance.now();vel=0.8*((lastY-t.clientY)/Math.max(1,now-lastT))+0.2*vel;lastY=t.clientY;lastT=now;
+      const max=window.innerHeight-60;tools.style.height=Math.max(80,Math.min(max,h0+startY-t.clientY))+'px';return;}
     const dy=lastY-t.clientY,now=performance.now();
     if(pane&&pane.scrollHeight>pane.clientHeight){pane.scrollTop+=dy;vel=0.8*(dy/Math.max(1,now-lastT))+0.2*vel;}
     lastY=t.clientY;lastX=t.clientX;lastT=now;
   },{passive:false});
   tools.addEventListener('touchend',()=>{
+    if(mode==='drag'){mode=null;const h=tools.offsetHeight;tools.classList.remove('dragging');tools.style.height='';
+      const [small,bigH]=sizes(),fresh=performance.now()-lastT<120,flick=fresh&&Math.abs(vel)>0.5?Math.sign(vel):0;
+      if(flick<0&&h<small||h<small*0.6)return closeTools();
+      setBig(flick>0?true:flick<0?false:h>(small+bigH)/2);return;}
     if(mode!=='y'||!pane)return;const p=pane;let v=vel*16;
     if(performance.now()-lastT>80||Math.abs(v)<1)return;
     const step=()=>{p.scrollTop+=v;v*=0.95;if(Math.abs(v)>0.5&&p.scrollTop>0&&p.scrollTop<p.scrollHeight-p.clientHeight)raf=requestAnimationFrame(step);else raf=0;};
     raf=requestAnimationFrame(step);
   },{passive:true});
+  tools.addEventListener('touchcancel',()=>{if(mode==='drag'){tools.classList.remove('dragging');tools.style.height='';}mode=null;},{passive:true});
 })();
 
 // phones and tablets: one button opens the sheet on the tool you used last; its tabs switch between them
